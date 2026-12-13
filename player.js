@@ -37,20 +37,23 @@ export class Player {
   get time() { return this.loadedId && !this.isSilent ? this.au.currentTime : this.restoreTime; }
   get duration() { const d = this.au.duration; return this.loadedId && !this.isSilent && isFinite(d) && d > 0 ? d : (this.current?.duration || 0); }
 
-  /** Chemat la primul atingere: pe iPhone elementul audio trebuie pornit o dată dintr-un gest. */
+  /** Chemat DOAR din atingeri care vor să pornească muzica: pe iPhone elementul audio
+   *  trebuie pornit o dată direct din gest, altfel play() de după o așteptare e refuzat. */
   unlock() {
-    if (this.unlocked) return;
-    this.unlocked = true;
-    if (this.au.getAttribute('src')) return;
-    const au = this.au; au.src = SILENT;
-    au.play().then(() => { if (au.src === SILENT) au.pause(); }).catch(() => {});
+    if (this.unlocked || this.unlocking) return;
+    const au = this.au;
+    if (au.getAttribute('src') && !this.isSilent) return; // are deja melodie: play() se cheamă direct în gest
+    this.unlocking = true;
+    au.src = SILENT;
+    au.play().then(() => { this.unlocked = true; if (au.src === SILENT) au.pause(); })
+      .catch(() => {}).finally(() => { this.unlocking = false; });
   }
 
   _bind() {
     const au = this.au;
     au.addEventListener('play', () => { if (!this.isSilent) this._state(); });
     au.addEventListener('pause', () => { if (!this.isSilent) { this._state(); this.save(); } });
-    au.addEventListener('playing', () => { if (!this.isSilent) { this.errors = 0; this._pos(); } });
+    au.addEventListener('playing', () => { if (!this.isSilent) { this.errors = 0; this.unlocked = true; this._pos(); this._preload(); } });
     au.addEventListener('ended', () => {
       if (this.isSilent) return;
       this._count(true);
@@ -68,9 +71,7 @@ export class Player {
     au.addEventListener('seeked', () => this._pos());
     au.addEventListener('error', () => {
       if (this.isSilent || !this.loadedId) return;
-      this.errors++;
-      this.emit('error', this.current);
-      if (this.errors < 3 && this.queue.length > 1) setTimeout(() => this.next(false, true), 500);
+      this._fail(this.current);
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
     window.addEventListener('pagehide', () => this.save());
@@ -119,22 +120,57 @@ export class Player {
     if (!s) return;
     this.idx = i; this.counted = false; this.restoreTime = 0;
     this.emit('track', s); this.emit('queue');
-    this._meta(s);
-    let blob = null;
-    try { blob = await this.api.file(id); } catch (e) { console.error(e); }
-    if (tok !== this.token) return;
-    if (!blob) { this.emit('error', s); return; }
+    let url;
+    if (this.pre && this.pre.id === id) {
+      // pregătită din timp: fără nicio așteptare, ca să meargă și cu ecranul blocat
+      url = this.pre.url; this.pre = null;
+    } else {
+      let blob = null;
+      try { blob = await this.api.file(id); } catch (e) { console.error(e); }
+      if (tok !== this.token) return;
+      if (!blob) { this._fail(s); return; }
+      url = URL.createObjectURL(blob);
+    }
     const old = this.url;
-    this.url = URL.createObjectURL(blob); this.loadedId = id;
+    this.url = url; this.loadedId = id;
     this.pendingTime = at;
-    this.au.src = this.url;
-    if (old) URL.revokeObjectURL(old);
-    if (autoplay) {
-      try { await this.au.play(); }
+    this.au.src = url;
+    if (old && old !== url) URL.revokeObjectURL(old);
+    const p = autoplay ? this.au.play() : null;
+    this._meta(s);
+    if (p) {
+      try { await p; }
       catch (e) { if (e.name === 'NotAllowedError') this.emit('blocked'); else if (e.name !== 'AbortError') console.warn(e); }
     } else this._state();
     this.save();
   }
+
+  /** Fișier lipsă/stricat: oprește ce cânta (altfel melodia veche ar continua) și treci mai departe. */
+  _fail(s) {
+    this.au.pause(); this.au.removeAttribute('src'); try { this.au.load(); } catch {}
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = null; this.loadedId = null;
+    this._state();
+    this.errors++;
+    this.emit('error', s);
+    if (this.errors < 3 && this.queue.length > 1) setTimeout(() => this.next(false, true), 500);
+  }
+
+  /** Citește din timp melodia următoare, ca trecerea să nu aștepte baza de date. */
+  async _preload() {
+    let ni = this.idx + 1 < this.queue.length ? this.idx + 1 : (this.repeat === 'all' ? 0 : -1);
+    const id = ni >= 0 ? this.queue[ni] : null;
+    if (!id || this.pre?.id === id) return;
+    this._dropPre();
+    const tok = this.preTok;
+    let blob = null;
+    try { blob = await this.api.file(id); } catch {}
+    if (tok !== this.preTok || !blob) return;
+    this.pre = { id, url: URL.createObjectURL(blob) };
+    const s = this.api.song(id);
+    if (s?.artId) this.api.artData(s.artId).catch(() => {});
+  }
+  _dropPre() { if (this.pre) { URL.revokeObjectURL(this.pre.url); this.pre = null; } this.preTok = (this.preTok || 0) + 1; }
 
   toggle() {
     if (this.idx < 0) return;
@@ -175,21 +211,22 @@ export class Player {
   playNext(ids) {
     if (!this.queue.length) return this.playList(ids, 0, { shuffle: false });
     this.queue.splice(this.idx + 1, 0, ...ids);
-    const cur = this.queue[this.idx], oi = this.orig.indexOf(cur);
-    this.orig.splice(oi + 1, 0, ...ids);
-    this.emit('queue'); this.save();
+    if (!this.shuffle) this.orig = this.queue.slice();
+    else { const oi = this.orig.indexOf(this.queue[this.idx]); this.orig.splice(oi + 1, 0, ...ids); }
+    this._changed();
   }
   addToQueue(ids) {
     if (!this.queue.length) return this.playList(ids, 0, { shuffle: false });
     this.queue.push(...ids); this.orig.push(...ids);
-    this.emit('queue'); this.save();
+    this._changed();
   }
   removeAt(qi) {
     if (qi === this.idx || qi < 0 || qi >= this.queue.length) return;
     const [id] = this.queue.splice(qi, 1);
     if (qi < this.idx) this.idx--;
-    const oi = this.orig.lastIndexOf(id); if (oi >= 0) this.orig.splice(oi, 1);
-    this.emit('queue'); this.save();
+    if (!this.shuffle) this.orig = this.queue.slice();
+    else { const oi = this.orig.lastIndexOf(id); if (oi >= 0) this.orig.splice(oi, 1); }
+    this._changed();
   }
   move(from, to) {
     if (from === to || from < 0 || to < 0 || from >= this.queue.length || to >= this.queue.length) return;
@@ -198,21 +235,30 @@ export class Player {
     if (from === this.idx) this.idx = to;
     else { if (from < this.idx && to >= this.idx) this.idx--; else if (from > this.idx && to <= this.idx) this.idx++; }
     if (this.queue[this.idx] !== cur) this.idx = this.queue.indexOf(cur);
-    this.emit('queue'); this.save();
+    if (!this.shuffle) this.orig = this.queue.slice();
+    this._changed();
   }
-  clearUpNext() { this.queue = this.queue.slice(0, this.idx + 1); this.emit('queue'); this.save(); }
+  clearUpNext() {
+    const gone = this.queue.slice(this.idx + 1);
+    this.queue = this.queue.slice(0, this.idx + 1);
+    if (!this.shuffle) this.orig = this.queue.slice();
+    else for (const id of gone) { const i = this.orig.lastIndexOf(id); if (i >= 0) this.orig.splice(i, 1); }
+    this._changed();
+  }
+  _changed() { this.emit('queue'); this.save(); if (this.playing) this._preload(); }
 
   toggleShuffle() {
     this.shuffle = !this.shuffle;
     const cur = this.queue[this.idx];
     if (this.shuffle) this.queue = this.queue.slice(0, this.idx + 1).concat(shuffled(this.queue.slice(this.idx + 1)));
     else { const oi = this.orig.indexOf(cur); if (oi >= 0) { this.queue = this.orig.slice(); this.idx = oi; } }
-    this.emit('queue'); this.save();
+    this._changed();
   }
-  cycleRepeat() { this.repeat = { off: 'all', all: 'one', one: 'off' }[this.repeat]; this.emit('queue'); this.save(); }
+  cycleRepeat() { this.repeat = { off: 'all', all: 'one', one: 'off' }[this.repeat]; this._changed(); }
 
   /** Scoate din coadă melodiile șterse din bibliotecă. */
   removeIds(set) {
+    if (this.pre && set.has(this.pre.id)) this._dropPre();
     const cur = this.queue[this.idx];
     const before = this.queue.slice(0, Math.max(0, this.idx)).filter(x => !set.has(x)).length;
     this.orig = this.orig.filter(x => !set.has(x));

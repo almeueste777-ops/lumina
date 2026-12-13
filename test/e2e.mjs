@@ -1,6 +1,6 @@
 // Probă cap-coadă în Edge headless (CDP): import real, redare, ecrane, poze.
 // node test/e2e.mjs <url> <dosar muzică> <dosar poze>
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 const [url, music, out] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
@@ -8,8 +8,9 @@ const port = 9400 + Math.floor(Math.random() * 400);
 const prof = `${process.env.TEMP}/lumina-e2e-${port}`;
 const edge = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   ['--headless=new', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--mute-audio', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--window-size=390,844', 'about:blank'], { stdio: 'ignore' });
+const killTree = () => { try { spawnSync('taskkill', ['/PID', String(edge.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} };
 const sleep = t => new Promise(r => setTimeout(r, t));
-const send0 = () => {}; setTimeout(() => { console.log('BLOCAT — oprire forțată'); try { edge.kill(); } catch {} process.exit(2); }, 200000).unref?.();
+const send0 = () => {}; setTimeout(() => { console.log('BLOCAT — oprire forțată'); try { killTree(); } catch {} process.exit(2); }, 200000).unref?.();
 let targets;
 for (let i = 0; i < 60; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (targets.length) break; } catch {} await sleep(200); }
 const ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
@@ -33,6 +34,8 @@ const tap = async sel => { const r = await ev(`(() => { const e = document.query
 const drag = async (x0, y0, x1, y1, steps = 12) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] }); for (let i = 1; i <= steps; i++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (x1 - x0) * i / steps, y: y0 + (y1 - y0) * i / steps }] }); await sleep(16); } await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(700); };
 const step = async (name, fn) => { try { await fn(); console.log('✓', name); } catch (e) { console.log('✗', name, '—', e.message); errors.push(name + ': ' + e.message); } };
 
+// Chromium headless nu confirmă atingerile simulate dacă pagina nu produce cadre → un rAF permanent (doar în probă)
+if (!process.env.FARA_KEEPALIVE) await send('Page.addScriptToEvaluateOnNewDocument', { source: '(function f(){ requestAnimationFrame(f); document.documentElement && document.documentElement.style.setProperty("--ka", Math.random()); })()' });
 await send('Page.navigate', { url });
 await until('window.lumina && document.querySelector(".tabpane.on .view")');
 await shot('01-gol');
@@ -58,6 +61,21 @@ await step('redare din listă', async () => {
   const t = await ev('[lumina.player.current.title, document.querySelector("#au").currentTime.toFixed(1)]'); console.log('   cântă:', t.join(' @ '));
 });
 await shot('03-mini');
+await step('următoarea e pregătită din timp și pornește singură la final', async () => {
+  await until('lumina.player.pre && lumina.player.pre.id === lumina.player.queue[lumina.player.idx + 1]', 8000);
+  const a = await ev('lumina.player.current.id');
+  await ev('lumina.player.seek(lumina.player.duration - 0.6)');
+  await until(`lumina.player.current.id !== "${a}" && lumina.player.playing && document.querySelector('#au').currentTime > 0.2`, 10000);
+  console.log('   a trecut singură la:', await ev('lumina.player.current.title'));
+});
+await step('fișier lipsă: se oprește melodia veche și trece mai departe', async () => {
+  const r = await ev(`(async () => { const p = lumina.player; const bad = p.queue[p.idx + 1]; p._dropPre();
+    await new Promise((res, rej) => { const o = indexedDB.open('lumina'); o.onsuccess = () => { const tx = o.result.transaction('files', 'readwrite'); tx.objectStore('files').delete(bad); tx.oncomplete = res; tx.onerror = rej; }; });
+    return bad; })()`);
+  await ev('lumina.player.next()');
+  await until(`lumina.player.current.id !== "${r}" && lumina.player.playing`, 10000);
+  console.log('   a sărit peste fișierul lipsă, cântă:', await ev('lumina.player.current.title'));
+});
 await step('deschide ecranul de redare', async () => { await tap('#mini .mini-text'); await until('document.body.classList.contains("np-open")'); await sleep(900); });
 await shot('04-np');
 await step('următoarea / anterioara', async () => {
@@ -120,5 +138,5 @@ await step('ștergere melodie', async () => {
   await until(`lumina.lib.songs.size === ${n - 1}`);
 });
 console.log(errors.length ? `\n${errors.length} PROBLEME:\n- ` + errors.join('\n- ') : '\nTOATE PAȘII AU MERS');
-ws.close(); edge.kill();
+ws.close(); killTree();
 process.exit(errors.length ? 1 : 0);

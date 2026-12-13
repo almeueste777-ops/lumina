@@ -1,6 +1,6 @@
 # STARE — Lumina
 
-**Versiune:** 1.0.0 (13.12.2026) · **Live:** https://almeueste777-ops.github.io/lumina/ · depozit `almeueste777-ops/lumina`, push pe `main` = publicare.
+**Versiune:** 1.1.0 (13.12.2026) · **Live:** https://almeueste777-ops.github.io/lumina/ · depozit `almeueste777-ops/lumina`, push pe `main` = publicare.
 
 ## Harta fișierelor
 | Fișier | Ce face |
@@ -12,13 +12,14 @@
 | `tags.js` | citește etichete + copertă + durată: ID3v1/2.2/2.3/2.4, MP4, FLAC, OGG/Opus, WAV, AIFF |
 | `db.js` | IndexedDB `lumina`: songs, files (Blob), art (JPEG 600px), playlists |
 | `icons.js` | iconițele SVG desenate de mână |
-| `sw.js` | rețea întâi (no-cache, 3 s), apoi memorie; crește `V` la fiecare publicare |
+| `sw.js` | memoria versiunii întâi (toate fișierele din aceeași versiune); versiunea nouă se ia în fundal și intră la următoarea deschidere; crește `V` la FIECARE publicare |
 | `tools/` | `icon.svg`, `render.html`, `icons.sh` (Edge headless + ffmpeg pentru 180/192) |
 | `test/` | `tags.test.mjs` (față de ffprobe), `e2e.mjs` (19 pași în Edge headless, emulare iPhone) |
 
 ## Ce e probat
 - Etichete pe 10 fișiere reale (archive.org NS050, CC BY-NC-SA + conversii ffmpeg cu diacritice): toate corecte.
-- Cap-coadă în Edge headless cu emulare tactilă 390×844: 19/19 pași.
+- Cap-coadă în Edge headless cu emulare tactilă 390×844: 21/21 pași, de 5 ori la rând (inclusiv trecerea singură la melodia următoare și fișierul lipsă).
+- Audit independent (Opus) pe tot codul: 9 greșeli confirmate + 5 riscuri iOS — toate reparate în 1.1.0.
 
 ## Ce NU e probat
 - Pe un iPhone real: sunetul cu ecranul blocat, trecerea singură la melodia următoare cu ecranul blocat,

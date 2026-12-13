@@ -42,8 +42,10 @@ svg { width: 1em; height: 1em; display: block; flex: none; }
 img { -webkit-user-drag: none; }
 [hidden] { display: none !important; }
 
-#app { position: fixed; inset: 0; overflow: hidden; transform-origin: 50% 0; transition: transform .55s var(--ease), border-radius .55s var(--ease), filter .55s var(--ease); background: var(--bg); }
-body.np-open #app { transform: scale(.93) translateY(calc(var(--safe-t) * .4)); border-radius: 14px; filter: brightness(.55); }
+#app { position: fixed; inset: 0; overflow: hidden; transform-origin: 50% 0; transition: transform .55s var(--ease), border-radius .55s var(--ease); background: var(--bg); }
+#app::after { content: ''; position: absolute; inset: 0; z-index: 45; background: #000; opacity: 0; pointer-events: none; transition: opacity .55s var(--ease); }
+body.np-open #app::after { opacity: .45; }
+body.np-open #app { transform: scale(.93) translateY(calc(var(--safe-t) * .4)); border-radius: 14px; }
 #stage { position: absolute; inset: 0; }
 
 /* ---------- Taburi și stive de ecrane ---------- */
@@ -250,7 +252,7 @@ body.np-anim #np { visibility: visible; }
 #np.drag { transition: none; }
 @media (min-width: 0) { body.np-open #np, body.np-anim #np { border-radius: 14px 14px 0 0; } }
 .np-bg { position: absolute; inset: 0; background: var(--c1, #2a2a2e); overflow: hidden; transition: background 1s; }
-.np-bg img { position: absolute; left: -25%; top: -25%; width: 150%; height: 150%; object-fit: cover; filter: blur(70px) saturate(1.7) brightness(.85); opacity: 0; transition: opacity 1s; transform: translateZ(0); }
+.np-bg img { position: absolute; left: -25%; top: -25%; width: 150%; height: 150%; object-fit: cover; opacity: 0; transition: opacity 1s; will-change: transform; }
 .np-bg img.on { opacity: .9; }
 body.np-open .np-bg img.on { animation: drift 38s ease-in-out infinite alternate; }
 .np-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .12), rgba(0, 0, 0, .18) 45%, rgba(0, 0, 0, .52)); }

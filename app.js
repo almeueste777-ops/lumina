@@ -4,7 +4,7 @@ import { readTags, mimeFor, AUDIO_EXT } from './tags.js';
 import { Player } from './player.js';
 import { I } from './icons.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 /* ================= Unelte mărunte ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -33,7 +33,7 @@ const UNKNOWN = 'Artist necunoscut';
 const lib = { songs: new Map(), playlists: new Map(), albums: [], artists: [], albumByKey: new Map(), artistByKey: new Map() };
 const artistOf = s => s.artist || UNKNOWN;
 const albumArtistOf = s => s.albumArtist || s.artist || UNKNOWN;
-const albumKeyOf = s => (!s.album ? null : s.albumArtist ? norm(s.albumArtist) + '|' + norm(s.album) : '*|' + norm(s.album) + '|' + (s.year || ''));
+const albumKeyOf = s => (!s.album ? null : s.albumArtist ? norm(s.albumArtist) + '|' + norm(s.album) : s.year ? '*|' + norm(s.album) + '|' + s.year : norm(artistOf(s)) + '|' + norm(s.album));
 const VARIOUS = 'Artiști diverși';
 const artistKeyOf = s => norm(albumArtistOf(s));
 
@@ -151,10 +151,8 @@ const player = new Player(au, {
   artData,
   saveSong: s => db.put('songs', s).catch(e => console.warn(e)),
 });
+// Deblocarea sunetului pe iPhone: DOAR din atingerile care pornesc muzica (altfel ar opri muzica din alte aplicații).
 const unlock = () => player.unlock();
-document.addEventListener('touchend', unlock, { capture: true, passive: true });
-document.addEventListener('click', unlock, { capture: true });
-document.addEventListener('keydown', unlock, { capture: true });
 
 /* ================= Toast ================= */
 let toastT = 0;
@@ -194,7 +192,7 @@ function sheet({ title, sub, artId, seed, msg, items }) {
     openOverlay(`<div class="sheet"><div class="sheet-card">${head}${msg ? `<div class="sheet-msg">${esc(msg)}</div>` : ''}<div class="sheet-items">${its}</div></div><button class="sheet-cancel">Anulează</button></div>`, v => res(v));
     hydrate(overlay);
     const sh = $('.sheet', overlay);
-    $$('.sheet-item', sh).forEach(b => b.onclick = () => { const it = list[+b.dataset.i]; closeOverlay(it); setTimeout(() => it.fn && it.fn(), 60); });
+    $$('.sheet-item', sh).forEach(b => b.onclick = () => { const it = list[+b.dataset.i]; if (it.unlock) unlock(); closeOverlay(it); setTimeout(() => it.fn && it.fn(), 60); });
     $('.sheet-cancel', sh).onclick = () => closeOverlay(null);
     dragToClose(sh, () => closeOverlay(null));
   });
@@ -336,7 +334,7 @@ function edgeSwipe(pane, tab) {
     top.el.classList.remove('drag'); prev.el.classList.remove('drag');
     top.el.style.transform = ''; prev.el.style.transform = '';
     if (x > w * 0.35 || vx > 0.5) pop(tab);
-    else setTimeout(() => prev.el.classList.add('hidden-under'), 500);
+    else setTimeout(() => { if (stacks[tab].at(-1) !== prev && stacks[tab].includes(prev)) prev.el.classList.add('hidden-under'); }, 500);
   };
   pane.addEventListener('touchend', end); pane.addEventListener('touchcancel', end);
 }
@@ -426,7 +424,7 @@ function albumView(key) {
       const variousArtists = new Set(a.songs.map(s => artistOf(s))).size > 1;
       let rows = '', disc = null;
       a.songs.forEach((s, i) => {
-        if (multiDisc && s.disc !== disc) { disc = s.disc; rows += `</div><div class="section-title" style="font-size:17px">Discul ${disc || 1}</div><div class="list">`; }
+        if (multiDisc && (s.disc || 1) !== disc) { disc = s.disc || 1; rows += `</div><div class="section-title" style="font-size:17px">Discul ${disc || 1}</div><div class="list">`; }
         rows += songRow(s, i, { num: true, dur: true, showArtist: variousArtists, sub: artistOf(s) });
       });
       return `<div class="hero">${artHTML(a.artId, '', a.title)}<h2>${esc(a.title)}</h2><div class="by" ${a.artistKey ? `data-act="artist" data-key="${esc(a.artistKey)}"` : 'style="color:var(--text2);cursor:default"'}>${esc(a.artist)}</div><div class="meta">${[a.genre, a.year].filter(Boolean).map(esc).join(' · ')}</div></div>${pairButtons()}<div class="list">${rows}</div><div class="foot">${plural(a.songs.length, 'melodie', 'melodii')}, ${fmtLong(total)}</div>`;
@@ -581,9 +579,9 @@ function act(a, el, view) {
   const id = el.dataset.id, key = el.dataset.key;
   switch (a) {
     case 'back': pop(); break;
-    case 'play': player.playList(view.list, +el.dataset.i); break;
-    case 'play-all': player.playList(view.list, 0, { shuffle: false }); break;
-    case 'shuffle-all': player.playList(view.list, null, { shuffle: true }); break;
+    case 'play': unlock(); player.playList(view.list, +el.dataset.i); break;
+    case 'play-all': unlock(); player.playList(view.list, 0, { shuffle: false }); break;
+    case 'shuffle-all': unlock(); player.playList(view.list, null, { shuffle: true }); break;
     case 'more': songMenu(id, view); break;
     case 'album': push(albumView(key)); break;
     case 'artist': if (view?.key === key) break; push(artistView(key)); break;
@@ -619,7 +617,7 @@ function act(a, el, view) {
     }, 480);
   }, { passive: true });
   document.addEventListener('touchmove', e => { if (target && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 8) cancel(); }, { passive: true });
-  document.addEventListener('touchend', cancel, { passive: true });
+  document.addEventListener('touchend', e => { if (longPressed && e.cancelable) e.preventDefault(); cancel(); }, { passive: false });
   document.addEventListener('touchcancel', cancel, { passive: true });
   document.addEventListener('contextmenu', e => {
     const el = e.target.closest('.row.song, .card, .row.pl');
@@ -665,8 +663,8 @@ function albumMenu(key) {
   sheet({
     title: a.title, sub: a.artist, artId: a.artId || null, seed: a.title,
     items: [
-      { label: 'Redă', icon: I.play, fn: () => player.playList(ids, 0, { shuffle: false }) },
-      { label: 'Amestecă', icon: I.shuffle, fn: () => player.playList(ids, null, { shuffle: true }) },
+      { unlock: true, label: 'Redă', icon: I.play, fn: () => player.playList(ids, 0, { shuffle: false }) },
+      { unlock: true, label: 'Amestecă', icon: I.shuffle, fn: () => player.playList(ids, null, { shuffle: true }) },
       { label: 'Redă următorul', icon: I.playNext, fn: () => { player.playNext(ids); toast('Albumul urmează'); } },
       { label: 'Redă mai târziu', icon: I.playLater, fn: () => { player.addToQueue(ids); toast('Album adăugat în coadă'); } },
       { label: 'Adaugă la playlist…', icon: I.addList, fn: () => addToPlaylist(ids) },
@@ -680,8 +678,8 @@ function playlistMenu(pid) {
   sheet({
     title: p.name, sub: plural(p.ids.length, 'melodie', 'melodii'),
     items: [
-      p.ids.length && { label: 'Redă', icon: I.play, fn: () => player.playList(p.ids, 0, { shuffle: false }) },
-      p.ids.length && { label: 'Amestecă', icon: I.shuffle, fn: () => player.playList(p.ids, null, { shuffle: true }) },
+      p.ids.length && { unlock: true, label: 'Redă', icon: I.play, fn: () => player.playList(p.ids, 0, { shuffle: false }) },
+      p.ids.length && { unlock: true, label: 'Amestecă', icon: I.shuffle, fn: () => player.playList(p.ids, null, { shuffle: true }) },
       p.ids.length && { label: 'Redă mai târziu', icon: I.playLater, fn: () => { player.addToQueue(p.ids); toast('Playlist adăugat în coadă'); } },
       { label: 'Redenumește…', icon: I.pencil, fn: async () => { const n = await dialog({ title: 'Redenumește playlistul', input: true, value: p.name, ok: 'Salvează' }); if (n) { p.name = n; await db.put('playlists', p); refreshAll(); } } },
       { label: 'Șterge playlistul', icon: I.trash, danger: true, fn: async () => { if (await dialog({ title: 'Ștergi playlistul?', msg: `„${p.name}” dispare; melodiile rămân în bibliotecă.`, ok: 'Șterge', danger: true })) { await db.del('playlists', pid); lib.playlists.delete(pid); const st = stacks[curTab]; if (st.at(-1).plId === pid) pop(); refreshAll(); } } },
@@ -727,7 +725,7 @@ async function editSong(s) {
 }
 async function editAlbum(a) {
   const title = await dialog({ title: 'Numele albumului', input: true, value: a.title, ok: 'Mai departe' }); if (title == null) return;
-  const artist = await dialog({ title: 'Artistul albumului', input: true, value: a.artist, ok: 'Salvează' }); if (artist == null) return;
+  const artist = await dialog({ title: 'Artistul albumului', input: true, value: [VARIOUS, UNKNOWN].includes(a.artist) ? '' : a.artist, placeholder: 'ex. ' + VARIOUS, ok: 'Salvează' }); if (artist == null) return;
   for (const s of a.songs) { s.album = title || s.album; s.albumArtist = artist; await db.put('songs', s); }
   const st = stacks[curTab]; if (st.at(-1).key === a.key) pop();
   refreshAll(); toast('Album actualizat');
@@ -754,7 +752,7 @@ async function wipeAll() {
   await db.wipe();
   lib.songs.clear(); lib.playlists.clear();
   for (const p of artUrls.values()) p.then(u => u && URL.revokeObjectURL(u));
-  artUrls.clear(); artDataCache.clear();
+  artUrls.clear(); artDataCache.clear(); bgCache.clear();
   refreshAll();
   toast('Biblioteca e goală', 2000, I.trash);
 }
@@ -766,6 +764,9 @@ async function importFiles(fileList) {
   if (!files.length) { toast('Nu am găsit fișiere audio', 2600, I.close); return; }
   if (importing) { toast('Aștept să termin importul de acum…', 2000, I.clock); return; }
   importing = true;
+  try { await importInner(files); } finally { importing = false; }
+}
+async function importInner(files) {
   const known = new Set([...lib.songs.values()].map(s => `${s.name}|${s.size}`));
   const knownArt = new Set(await db.allKeys('art'));
   let added = 0, skipped = 0, failed = 0, unplayable = 0;
@@ -778,7 +779,8 @@ async function importFiles(fileList) {
     show(i + 1);
     if (known.has(`${f.name}|${f.size}`)) { skipped++; continue; }
     try {
-      const buf = await f.arrayBuffer();
+      const BIG = 80e6; // peste ~80 MB citesc doar începutul pentru etichete, ca telefonul să nu rămână fără memorie
+      const buf = await (f.size > BIG ? f.slice(0, 16e6) : f).arrayBuffer();
       const head = new Uint8Array(buf, 0, Math.min(64, buf.byteLength));
       const type = mimeFor(f.name, f.type, head);
       const tags = readTags(buf, f.name);
@@ -798,7 +800,7 @@ async function importFiles(fileList) {
         }
       }
       if (!au.canPlayType(type)) unplayable++;
-      await db.addSong(song, new Blob([buf], { type }), artBlob);
+      await db.addSong(song, f.size > BIG ? f.slice(0, f.size, type) : new Blob([buf], { type }), artBlob);
       lib.songs.set(song.id, song); known.add(`${f.name}|${f.size}`); added++;
       if (added % 25 === 0) refreshAll();
     } catch (e) {
@@ -806,7 +808,6 @@ async function importFiles(fileList) {
       if (e?.name === 'QuotaExceededError') { toast('Nu mai e spațiu pe telefon pentru alte melodii', 5000, I.close); break; }
     }
   }
-  importing = false;
   refreshAll();
   const parts = [];
   if (added) parts.push(`Am adăugat ${plural(added, 'melodie', 'melodii')}`);
@@ -873,7 +874,7 @@ function updatePlayerUI() {
     npArt.innerHTML = artHTML(s.artId, '', s.album || s.title);
     hydrateNow($('.mini-art', mini)); hydrateNow(npArt);
     np.style.setProperty('--c1', s.color || `hsl(${hue(s.album || s.title)} 30% 24%)`);
-    artUrl(s.artId).then(u => {
+    bgUrl(s.artId).then(u => {
       if (player.current !== s) return;
       const back = bgFront === bgA ? bgB : bgA;
       if (u) { back.onload = () => { back.classList.add('on'); bgFront.classList.remove('on'); bgFront = back; }; back.src = u; }
@@ -883,6 +884,30 @@ function updatePlayerUI() {
   }
   updateState(); updateTime(); updateModes();
   markPlaying();
+}
+/** Fundalul „Se redă acum”: coperta estompată o singură dată într-o imagine mică (fără filtru CSS scump). */
+const bgCache = new Map();
+function bgUrl(artId) {
+  if (!artId) return Promise.resolve(null);
+  if (!bgCache.has(artId)) bgCache.set(artId, artUrl(artId).then(async u => {
+    if (!u) return null;
+    const img = new Image(); img.src = u; await img.decode();
+    const a = document.createElement('canvas'); a.width = a.height = 10;
+    const ga = a.getContext('2d'); ga.imageSmoothingQuality = 'high'; ga.drawImage(img, 0, 0, 10, 10);
+    const b = document.createElement('canvas'); b.width = b.height = 96;
+    const gb = b.getContext('2d', { willReadFrequently: true }); gb.imageSmoothingQuality = 'high'; gb.drawImage(a, 0, 0, 96, 96);
+    const d = gb.getImageData(0, 0, 96, 96), px = d.data;
+    for (let i = 0; i < px.length; i += 4) { // mai saturat și puțin mai închis
+      const r = px[i], g = px[i + 1], bl = px[i + 2], l = 0.3 * r + 0.59 * g + 0.11 * bl;
+      px[i] = Math.max(0, Math.min(255, (l + (r - l) * 1.7) * 0.85));
+      px[i + 1] = Math.max(0, Math.min(255, (l + (g - l) * 1.7) * 0.85));
+      px[i + 2] = Math.max(0, Math.min(255, (l + (bl - l) * 1.7) * 0.85));
+    }
+    gb.putImageData(d, 0, 0);
+    return b.toDataURL('image/jpeg', 0.9);
+  }).catch(() => null));
+  if (bgCache.size > 30) bgCache.delete(bgCache.keys().next().value);
+  return bgCache.get(artId);
 }
 function hydrateNow(root) { $$('img[data-art]', root).forEach(img => artUrl(img.dataset.art).then(u => { if (u) { img.onload = () => img.classList.add('ok'); img.src = u; } })); }
 function updateState() {
@@ -934,8 +959,8 @@ function loop() {
 setInterval(() => { if (player.sleepAt) updateModes(); }, 30000);
 
 mini.addEventListener('click', e => {
-  if (e.target.closest('#mini-play')) { player.toggle(); return; }
-  if (e.target.closest('#mini-next')) { player.next(); return; }
+  if (e.target.closest('#mini-play')) { unlock(); player.toggle(); return; }
+  if (e.target.closest('#mini-next')) { unlock(); player.next(); return; }
   openNP();
 });
 // glisare stânga/dreapta pe mini-player = melodia următoare/anterioară; în sus = deschide
@@ -966,9 +991,9 @@ function closeNP() {
 }
 function setMetaTheme(open) { $('meta[name="theme-color"]').content = open ? '#000000' : getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#000000'; }
 
-$('#np-play').onclick = () => player.toggle();
-$('#np-next').onclick = () => player.next();
-$('#np-prev').onclick = () => player.prev();
+$('#np-play').onclick = () => { unlock(); player.toggle(); };
+$('#np-next').onclick = () => { unlock(); player.next(); };
+$('#np-prev').onclick = () => { unlock(); player.prev(); };
 $('#np-shuffle').onclick = () => { player.toggleShuffle(); toast(player.shuffle ? 'Amestecare pornită' : 'Amestecare oprită', 1400, I.shuffle); };
 $('#np-repeat').onclick = () => { player.cycleRepeat(); toast({ off: 'Repetare oprită', all: 'Repetă toată lista', one: 'Repetă melodia aceasta' }[player.repeat], 1400, player.repeat === 'one' ? I.repeat1 : I.repeat); };
 $('#np-fav').onclick = async () => { const s = player.current; if (!s) return; await toggleFav(s); const f = $('#np-fav'); f.classList.remove('pop'); void f.offsetWidth; f.classList.add('pop'); };
@@ -1004,7 +1029,7 @@ $('.npq-list', np).addEventListener('click', e => {
   if (e.target.closest('[data-clear]')) { player.clearUpNext(); return; }
   const rm = e.target.closest('[data-rm]'); if (rm) { player.removeAt(+rm.dataset.rm); return; }
   if (e.target.closest('.handle')) return;
-  const r = e.target.closest('.qrow'); if (r) player.jump(+r.dataset.qi);
+  const r = e.target.closest('.qrow'); if (r) { unlock(); player.jump(+r.dataset.qi); }
 });
 // rearanjarea cozii trăgând de mâner
 (() => {
@@ -1090,7 +1115,7 @@ if (volumeWorks) {
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, textarea')) return;
   if (e.key === 'Escape') { if (overlay.classList.contains('on')) closeOverlay(null); else if (document.body.classList.contains('np-open')) closeNP(); else pop(); }
-  else if (e.code === 'Space') { e.preventDefault(); player.toggle(); }
+  else if (e.code === 'Space') { e.preventDefault(); unlock(); player.toggle(); }
   else if (e.key === 'ArrowRight' && (e.metaKey || e.ctrlKey)) player.next();
   else if (e.key === 'ArrowLeft' && (e.metaKey || e.ctrlKey)) player.prev();
   else if (e.key === 'ArrowRight') player.seek(player.time + 10);
@@ -1113,7 +1138,7 @@ async function boot() {
   updatePlayerUI();
   document.documentElement.classList.add('ready');
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(e => console.warn('SW', e));
   }
   window.lumina = { lib, player, VERSION, importFiles, refreshAll };
 }
