@@ -48,12 +48,21 @@
   <div class="np-inner">
     <div class="np-grab"><div class="grabber"></div></div>
     <div class="np-stage">
+      <canvas class="np-viz" aria-hidden="true"></canvas>
       <div class="np-art-wrap"><div class="np-art"></div></div>
       <div class="np-queue">
         <div class="npq-head">
           <div class="npq-now"></div>
+          <div class="npq-modes">
+            <button class="npq-mode" id="np-shuffle" aria-label="Amestecă"></button>
+            <button class="npq-mode" id="np-repeat" aria-label="Repetă"></button>
+          </div>
         </div>
         <div class="npq-list"></div>
+      </div>
+      <div class="np-lyrics">
+        <div class="npl-list"></div>
+        <div class="npl-tools"></div>
       </div>
     </div>
     <div class="np-meta">
@@ -62,8 +71,9 @@
       <button class="np-round" id="np-more" aria-label="Mai multe"></button>
     </div>
     <div class="slider np-scrub" id="np-scrub">
+      <canvas class="wave" aria-hidden="true"></canvas>
       <div class="bar"><div class="fill"></div></div>
-      <div class="times"><span id="np-cur">0:00</span><span id="np-rem">-0:00</span></div>
+      <div class="times"><span id="np-cur">0:00</span><span class="np-badge" id="np-badge"></span><span id="np-rem">-0:00</span></div>
     </div>
     <div class="np-controls">
       <button class="np-btn mid" id="np-prev" aria-label="Anterioara"></button>
@@ -76,8 +86,8 @@
       <span class="vi"></span>
     </div>
     <div class="np-bottom">
-      <button class="np-tool" id="np-shuffle" aria-label="Amestecă"></button>
-      <button class="np-tool" id="np-repeat" aria-label="Repetă"></button>
+      <button class="np-tool" id="np-lyrics-btn" aria-label="Versuri"></button>
+      <button class="np-tool" id="np-studio-btn" aria-label="Studio: egalizator și efecte"></button>
       <button class="np-tool" id="np-sleep" aria-label="Temporizator de somn"></button>
       <button class="np-tool" id="np-queue-btn" aria-label="Urmează"></button>
     </div>
@@ -88,7 +98,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="drop"><div>Lasă aici fișierele audio</div></div>
 <audio id="au" playsinline preload="auto"></audio>
-<input type="file" id="picker" accept="audio/*,.mp3,.m4a,.m4b,.aac,.flac,.wav,.ogg,.oga,.opus,.aif,.aiff" multiple hidden>
+<input type="file" id="picker" accept="audio/*,.lrc,.mp3,.m4a,.m4b,.aac,.flac,.wav,.ogg,.oga,.opus,.aif,.aiff" multiple hidden>
 <input type="file" id="picker-dir" webkitdirectory multiple hidden>
 </body>
 </html>

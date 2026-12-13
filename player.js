@@ -25,7 +25,9 @@ export class Player {
     this.sleepAt = 0; this.sleepEOT = false; this.sleepTimer = 0;
     this.errors = 0; this.counted = false; this.unlocked = false; this.lastSave = 0;
     this.ls = {};
-    this._bind(); this._session();
+    this.plain = au; this.els = [];
+    this.xf = null; this.ab = null; this.studio = null;
+    this.attach(au); this._bind(); this._session();
   }
 
   on(ev, fn) { (this.ls[ev] ||= []).push(fn); }
@@ -40,39 +42,47 @@ export class Player {
   /** Chemat DOAR din atingeri care vor să pornească muzica: pe iPhone elementul audio
    *  trebuie pornit o dată direct din gest, altfel play() de după o așteptare e refuzat. */
   unlock() {
-    if (this.unlocked || this.unlocking) return;
-    const au = this.au;
-    if (au.getAttribute('src') && !this.isSilent) return; // are deja melodie: play() se cheamă direct în gest
-    this.unlocking = true;
-    au.src = SILENT;
-    au.play().then(() => { this.unlocked = true; if (au.src === SILENT) au.pause(); })
-      .catch(() => {}).finally(() => { this.unlocking = false; });
+    this.studio?.unlock();
+    for (const el of this.els) {
+      if (el._ok || el._unlocking) continue;
+      if (el.getAttribute('src') && el.src !== SILENT) continue; // are deja melodie: play() se cheamă direct în gest
+      el._unlocking = true;
+      el.src = SILENT;
+      el.play().then(() => { el._ok = true; if (el.src === SILENT) el.pause(); })
+        .catch(() => {}).finally(() => { el._unlocking = false; });
+    }
   }
 
-  _bind() {
-    const au = this.au;
-    au.addEventListener('play', () => { if (!this.isSilent) this._state(); });
-    au.addEventListener('pause', () => { if (!this.isSilent) { this._state(); this.save(); } });
-    au.addEventListener('playing', () => { if (!this.isSilent) { this.errors = 0; this.unlocked = true; this._pos(); this._preload(); } });
-    au.addEventListener('ended', () => {
+  /** Leagă un element audio; evenimentele contează doar de la elementul care cântă acum. */
+  attach(el) {
+    this.els.push(el);
+    const on = (ev, f) => el.addEventListener(ev, e => { if (el === this.au) f(e); });
+    el.addEventListener('playing', () => { if (el.src !== SILENT) el._ok = true; });
+    on('play', () => { if (!this.isSilent) this._state(); });
+    on('pause', () => { if (!this.isSilent) { this._state(); this.save(); } });
+    on('playing', () => { if (!this.isSilent) { this.errors = 0; this._pos(); this._preload(); } });
+    on('ended', () => {
       if (this.isSilent) return;
       this._count(true);
-      if (this.sleepEOT) { this.sleepEOT = false; this.emit('sleep'); this.emit('sleepset'); return; }
+      if (this.sleepEOT) { this.sleepEOT = false; setTimeout(() => this.studio?.fadeLevel(1), 400); this.emit('sleep'); this.emit('sleepset'); return; }
       this.next(true);
     });
-    au.addEventListener('timeupdate', () => { if (!this.isSilent && this.loadedId) { this.emit('time'); this._tick(); } });
-    au.addEventListener('loadedmetadata', () => {
+    on('timeupdate', () => { if (!this.isSilent && this.loadedId) { this.emit('time'); this._tick(); } });
+    on('loadedmetadata', () => {
       if (this.isSilent) return;
+      const au = this.au;
       if (this.pendingTime) { try { au.currentTime = this.pendingTime; } catch {} this.pendingTime = 0; }
       const s = this.current;
       if (s && isFinite(au.duration) && au.duration > 0 && Math.abs((s.duration || 0) - au.duration) > 1.5) { s.duration = au.duration; this.api.saveSong(s); this.emit('duration', s); }
       this._pos(); this.emit('time');
     });
-    au.addEventListener('seeked', () => this._pos());
-    au.addEventListener('error', () => {
+    on('seeked', () => this._pos());
+    on('error', () => {
       if (this.isSilent || !this.loadedId) return;
       this._fail(this.current);
     });
+  }
+  _bind() {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
     window.addEventListener('pagehide', () => this.save());
   }
@@ -83,8 +93,20 @@ export class Player {
   }
 
   _tick() {
-    const now = Date.now();
-    if (this.sleepAt && now >= this.sleepAt) { this.sleepAt = 0; this.au.pause(); this.emit('sleep'); this.emit('sleepset'); }
+    const now = Date.now(), au = this.au;
+    if (this.sleepAt && now >= this.sleepAt) { this.sleepAt = 0; this._endXf(); au.pause(); setTimeout(() => this.studio?.fadeLevel(1), 400); this.emit('sleep'); this.emit('sleepset'); }
+    // stingere lină în ultimele 30 de secunde dinaintea opririi
+    const d = au.duration, rate = au.playbackRate || 1;
+    const left = this.sleepAt ? this.sleepAt - now : this.sleepEOT && isFinite(d) ? ((d - au.currentTime) / rate) * 1000 : Infinity;
+    if (left < 30000) { this.studio?.fadeLevel(Math.max(0, left / 30000)); this.fading = true; }
+    else if (this.fading) { this.fading = false; this.studio?.fadeLevel(1); }
+    this.checkAB();
+    // trecere lină spre melodia următoare
+    const cf = this.studio?.crossSecs() || 0;
+    if (cf && !this.xf && !this.ab && !au.paused && this.repeat !== 'one' && !this.sleepEOT && isFinite(d) && d > cf * 2 + 2 && (d - au.currentTime) / rate <= cf) {
+      const ni = this.idx + 1 < this.queue.length ? this.idx + 1 : (this.repeat === 'all' && !this.shuffle ? 0 : -1);
+      if (ni >= 0) this._crossTo(ni, cf);
+    }
     this._count(false);
     if (now - this.lastSave > 5000) this.save();
   }
@@ -118,6 +140,8 @@ export class Player {
     const tok = ++this.token;
     const id = this.queue[i]; const s = this.api.song(id);
     if (!s) return;
+    this._endXf();
+    if (this.ab && this.loadedId !== id) { this.ab = null; this.emit('ab'); }
     this.idx = i; this.counted = false; this.restoreTime = 0;
     this.emit('track', s); this.emit('queue');
     let url;
@@ -134,6 +158,8 @@ export class Player {
     const old = this.url;
     this.url = url; this.loadedId = id;
     this.pendingTime = at;
+    this.studio?.deckSet(this.au, 1);
+    this.studio?.loaded(this.au, s);
     this.au.src = url;
     if (old && old !== url) URL.revokeObjectURL(old);
     const p = autoplay ? this.au.play() : null;
@@ -145,8 +171,85 @@ export class Player {
     this.save();
   }
 
+  /** Trecere lină: următoarea pornește pe celălalt element în timp ce aceasta se stinge. */
+  _crossTo(ni, cf) {
+    const id = this.queue[ni], s = this.api.song(id);
+    if (!s || !this.pre || this.pre.id !== id) return false;
+    const old = this.au, el = this.studio.other(old);
+    this._count(true);
+    ++this.token;
+    this.xf = { old, url: this.url, timer: setTimeout(() => this._endXf(), cf * 1000 + 400) };
+    if (this.ab) { this.ab = null; this.emit('ab'); }
+    this.studio.deckSet(el, 0);
+    this.au = el;
+    this.idx = ni; this.counted = false; this.restoreTime = 0;
+    const url = this.pre.url; this.pre = null;
+    this.url = url; this.loadedId = id; this.pendingTime = 0;
+    this.studio.loaded(el, s);
+    el.src = url;
+    const tok = this.token;
+    el.play().catch(e => {
+      // nu a pornit: oprește trecerea și încarcă normal, ca să nu rămână liniște
+      if (e?.name === 'AbortError' || tok !== this.token || this.au !== el) return;
+      this.studio.deckSet(el, 1); this._endXf(); this.load(ni, true);
+    });
+    this.studio.deckFade(old, 1, 0, cf); this.studio.deckFade(el, 0, 1, cf);
+    this.emit('track', s); this.emit('queue'); this._meta(s); this.save();
+    return true;
+  }
+  _endXf() {
+    const x = this.xf; if (!x) return;
+    this.xf = null; clearTimeout(x.timer);
+    x.old.pause(); x.old.removeAttribute('src'); try { x.old.load(); } catch {}
+    if (x.url && x.url !== this.url) URL.revokeObjectURL(x.url);
+    this.studio?.deckSet(x.old, 1);
+  }
+
+  /** Mută redarea pe alt element (simplu ↔ cu efecte) fără să piardă locul. */
+  switchTo(el) {
+    const old = this.au; if (el === old) return;
+    this._endXf();
+    const has = !!(this.loadedId && !this.isSilent && this.url);
+    const wasPlaying = has && !old.paused;
+    // înainte de „loadedmetadata” currentTime e 0: atunci locul e încă în pendingTime
+    const t = has ? (old.readyState >= 1 ? old.currentTime : (this.pendingTime || 0)) : 0;
+    this.au = el;
+    this.studio?.deckSet(el, 1);
+    if (has) {
+      this.studio?.loaded(el, this.current);
+      this.pendingTime = t;
+      el.src = this.url;
+      if (wasPlaying) {
+        const tok = this.token, url = this.url;
+        // spre sunetul simplu cu ecranul stins: cel vechi tace abia când cel nou chiar cântă
+        // (dacă iOS refuză pornirea, măcar nu rămâne liniște)
+        const keepOld = el === this.plain && document.hidden;
+        const p = el.play();
+        if (keepOld) el.addEventListener('playing', () => { if (this.au === el) old.pause(); }, { once: true });
+        else old.pause();
+        p?.catch?.(e => {
+          // AbortError = altă melodie a pornit între timp; nu e un refuz
+          if (e?.name === 'AbortError' || this.au !== el || tok !== this.token || this.url !== url) return;
+          this.au = old; el.pause(); el.removeAttribute('src'); try { el.load(); } catch {}
+          if (old.paused) old.play().catch(() => {});
+          this._state(); this.emit('output');
+        });
+      } else old.pause();
+      setTimeout(() => { if (this.au !== old && this.xf?.old !== old) { old.removeAttribute('src'); try { old.load(); } catch {} } }, 2500);
+    }
+    this._state(); this.emit('output');
+  }
+
+  /** Buclă A–B */
+  setAB(ab) { this.ab = ab; this.emit('ab'); }
+  checkAB() {
+    const ab = this.ab; if (!ab || ab.b == null || !this.loadedId || this.isSilent) return;
+    if (this.au.currentTime >= ab.b || this.au.currentTime < ab.a - 1) { try { this.au.currentTime = ab.a; } catch {} this._pos(); }
+  }
+
   /** Fișier lipsă/stricat: oprește ce cânta (altfel melodia veche ar continua) și treci mai departe. */
   _fail(s) {
+    this._endXf();
     this.au.pause(); this.au.removeAttribute('src'); try { this.au.load(); } catch {}
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = null; this.loadedId = null;
@@ -176,10 +279,10 @@ export class Player {
     if (this.idx < 0) return;
     if (!this.loadedId || this.isSilent || this.loadedId !== this.queue[this.idx]) return this.load(this.idx, true, this.restoreTime);
     if (this.au.paused) return this.au.play().catch(e => { if (e.name === 'NotAllowedError') this.emit('blocked'); });
-    this.au.pause();
+    this._endXf(); this.au.pause();
   }
   play() { if (!this.playing) return this.toggle(); }
-  pause() { if (this.playing) this.au.pause(); }
+  pause() { this._endXf(); if (this.playing) this.au.pause(); }
 
   next(auto = false, skipError = false) {
     if (!this.queue.length) return;
@@ -258,6 +361,7 @@ export class Player {
 
   /** Scoate din coadă melodiile șterse din bibliotecă. */
   removeIds(set) {
+    this._endXf();
     if (this.pre && set.has(this.pre.id)) this._dropPre();
     const cur = this.queue[this.idx];
     const before = this.queue.slice(0, Math.max(0, this.idx)).filter(x => !set.has(x)).length;
@@ -274,6 +378,7 @@ export class Player {
 
   setSleep(v) {
     clearTimeout(this.sleepTimer);
+    if (this.fading) { this.fading = false; this.studio?.fadeLevel(1); }
     this.sleepEOT = v === 'eot';
     this.sleepAt = typeof v === 'number' && v > 0 ? Date.now() + v * 60000 : 0;
     if (this.sleepAt) this.sleepTimer = setTimeout(() => this._tick(), v * 60000 + 100);

@@ -1,5 +1,23 @@
 # JURNAL — Lumina
 
+## 13.12.2026 — 2.0.0 „Studio”: instrumentele premium
+- Cerința: „o interfață cu tot ce se poate premium la ora actuală, mă refer la instrumente, într-un player”.
+- Făcut: egalizator 10 benzi cu curbă + 13 reglaje (și „Cor și psaltică”), bas/înalte, preamplificare cu limitator;
+  acustică (Cameră/Studio/Sală/Biserică), lărgime stereo, căști (crossfeed), balans, mono, karaoke, mod de noapte;
+  viteză 0,5–2× cu ton păstrat, transpunere ±12 semitonuri (AudioWorklet), buclă A–B, trecere lină 0–12 s, volum egal (LUFS);
+  vizualizator (bare/undă/cerc), bara de timp ca undă; versuri (din fișier, .lrc, lrclib.net, scrise de mână, sincronizare prin atingere);
+  analiză pe telefon: tărie EBU R128, tempo, tonalitate; insigne Lossless/Studio; „Detalii și analiză” în meniul melodiei.
+- Hotărârea de fond: iOS oprește Web Audio cu ecranul blocat (căutat pe net: Feishin #2769, WebKit 261554) → elementul simplu rămâne
+  pentru fundal; efectele trec prin două elemente separate, iar la blocare muzica trece singură pe cel simplu.
+- Probă: `test/studio.mjs` 20/20 — măsurători pe sunet, tărie ±0,1 LU față de ffmpeg pe 12 fișiere, tempo ca librosa pe 4/5 melodii reale
+  (Christmas with Mr. Rice: 171 față de 112 — rămâne estimare). Sinteticele: click 128 BPM și progresie La minor cu `aevalsrc` (ffmpeg).
+- Audit Opus: 12 probleme, toate reparate — „Următoarea” imediat după comutare putea reporni melodia veche; Studio pornea sunetul
+  (și oprea muzica altor aplicații) fără să cânte nimic; locul pierdut la pornire; pauza în trecerea lină; memoria la analiză
+  (acum un canal pe rând, limite mai strânse pe iPhone); melodii șterse readuse de o analiză întârziată; un efect putea cădea din lanț
+  la glisare rapidă; insigna derula melodia; bucla vs trecerea lină; scrieri pe AudioParam neprotejate; fără reîncercare după refuz;
+  glisor înlocuit sub deget. La blocare, elementul vechi tace abia când cel simplu chiar cântă.
+- Capcană: clasa `.eq` exista deja (animația de pe melodia care cântă, cu fundal negru) → stratul întunecat peste egalizator; acum `.eqbands`.
+
 ## 13.12.2026 — 1.1.0, după audit
 - Audit independent (Opus). Reparate: fișier lipsă → melodia veche cânta mai departe și pauza nu mergea (acum `_fail` oprește și trece mai departe);
   **melodia următoare se pregătește din timp** (`_preload`), ca trecerea cu ecranul blocat să nu aștepte baza de date;

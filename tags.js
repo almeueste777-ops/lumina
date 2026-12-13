@@ -75,7 +75,9 @@ export function parseName(base) {
   if (rest.length >= 2) return { artist: rest[0], title: rest.slice(1).join(' - '), track };
   return { title: rest[0] || s, track };
 }
-const pick = t => { const o = {}; for (const k of ['title', 'artist', 'album', 'albumArtist', 'track', 'disc', 'year', 'genre', 'pic']) if (t[k]) o[k] = t[k]; return o; };
+const pick = t => { const o = {}; for (const k of ['title', 'artist', 'album', 'albumArtist', 'track', 'disc', 'year', 'genre', 'pic', 'lyrics', 'rg']) if (t[k] != null && t[k] !== '') o[k] = t[k]; return o; };
+const rgOf = v => { const x = parseFloat(String(v).replace(',', '.')); return isFinite(x) && Math.abs(x) < 40 ? x : undefined; };
+const skipStr = (fd, q, enc) => { if (enc === 1 || enc === 2) { while (q + 1 < fd.length && !(fd[q] === 0 && fd[q + 1] === 0)) q += 2; return q + 2; } while (q < fd.length && fd[q] !== 0) q++; return q + 1; };
 
 /* ---------------- ID3 ---------------- */
 const unsync = d => { const o = new Uint8Array(d.length); let j = 0; for (let i = 0; i < d.length; i++) { o[j++] = d[i]; if (d[i] === 0xff && d[i + 1] === 0) i++; } return o.subarray(0, j); };
@@ -126,6 +128,15 @@ function id3v2(b) {
     if (!fd.length) continue;
     const key = TXT[id];
     if (key) { const v = first(decode(fd[0], fd.subarray(1))); if (v && !t[key]) t[key] = v; }
+    else if (id === 'USLT' || id === 'ULT') {
+      const enc = fd[0], q = skipStr(fd, 4, enc); // limba (3 octeți), apoi descrierea
+      const txt = decode(enc, fd.subarray(q)).replace(/^[\ufeff\ufffe]/, '').replace(/\0+$/, '');
+      if (txt.trim() && !t.lyrics) t.lyrics = txt;
+    }
+    else if (id === 'TXXX' || id === 'TXX') {
+      const [k, v] = decode(fd[0], fd.subarray(1)).split('\0').map(x => x.replace(/^[\ufeff\ufffe]/, '').trim()).filter((x, i) => x || i === 0);
+      if (/^replaygain_track_gain$/i.test(k || '') && t.rg == null) t.rg = rgOf(v);
+    }
     else if (id === 'APIC' || id === 'PIC') {
       const enc = fd[0]; let q, hint;
       if (id === 'PIC') { hint = 'image/' + asc(fd, 1, 4).toLowerCase(); q = 4; }
@@ -209,6 +220,7 @@ function mp4(b) {
     const dtype = dv.getUint32(cs + 8) & 0xffffff;
     const v = b.subarray(cs + 16, cs + dsize);
     if (MP4K[type]) { if (!t[MP4K[type]]) t[MP4K[type]] = U8.decode(v); }
+    else if (type === '©lyr') { if (!t.lyrics) t.lyrics = U8.decode(v); }
     else if (type === 'trkn' && v.length >= 4) t.track = (v[2] << 8) | v[3];
     else if (type === 'disk' && v.length >= 4) t.disc = (v[2] << 8) | v[3];
     else if (type === 'covr' && !t.pic && v.length > 100) t.pic = { mime: imgMime(v, dtype === 14 ? 'image/png' : 'image/jpeg'), data: v };
@@ -230,6 +242,8 @@ function vorbisComments(b, s, e, t) {
     const k = kv.slice(0, eq).toUpperCase(), v = kv.slice(eq + 1).trim();
     const map = { TITLE: 'title', ARTIST: 'artist', ALBUM: 'album', ALBUMARTIST: 'albumArtist', 'ALBUM ARTIST': 'albumArtist', TRACKNUMBER: 'track', DISCNUMBER: 'disc', DATE: 'year', YEAR: 'year', GENRE: 'genre' };
     if (map[k] && !t[map[k]]) t[map[k]] = v;
+    else if ((k === 'LYRICS' || k === 'UNSYNCEDLYRICS' || k === 'SYNCEDLYRICS') && v && (!t.lyrics || k === 'SYNCEDLYRICS')) t.lyrics = kv.slice(eq + 1);
+    else if (k === 'REPLAYGAIN_TRACK_GAIN' && t.rg == null) t.rg = rgOf(v);
     else if (k === 'METADATA_BLOCK_PICTURE' && !t.pic) {
       try { const raw = Uint8Array.from(atob(v), c => c.charCodeAt(0)); picture(raw, 0, raw.length, t); } catch {}
     }

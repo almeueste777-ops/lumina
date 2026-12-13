@@ -1,8 +1,8 @@
 // Service worker Lumina: aplicația se deschide instant și fără internet.
 // Fișierele aplicației se servesc din memoria versiunii curente (toate din aceeași versiune, niciodată amestecate).
 // La fiecare publicare cresc V: telefonul descarcă versiunea nouă în fundal și o folosește la următoarea deschidere.
-const V = 'lumina-1.1.0';
-const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'db.js', 'tags.js', 'player.js', 'icons.js', 'manifest.webmanifest',
+const V = 'lumina-2.0.0';
+const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'db.js', 'tags.js', 'player.js', 'icons.js', 'studio.js', 'panel.js', 'lyrics.js', 'analysis.js', 'analysis-worker.js', 'pitch-worklet.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/maskable-512.png'];
 
 self.addEventListener('install', e => {

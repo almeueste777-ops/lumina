@@ -42,4 +42,10 @@ export const I = {
   check: line('M5 12.5l4.5 4.5L19 7.5', 2.4),
   folder: line('M3.5 7.5V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9a1.5 1.5 0 0 0-1.5-1.5h-7L10 5H5a1.5 1.5 0 0 0-1.5 1.5Z'),
   sparkle: s('<path d="M12 2.5c.6 4.7 2.8 6.9 7.5 7.5-4.7.6-6.9 2.8-7.5 7.5-.6-4.7-2.8-6.9-7.5-7.5 4.7-.6 6.9-2.8 7.5-7.5Z" fill="currentColor"/><path d="M19 15.5c.25 1.9 1.1 2.75 3 3-1.9.25-2.75 1.1-3 3-.25-1.9-1.1-2.75-3-3 1.9-.25 2.75-1.1 3-3Z" fill="currentColor"/>'),
+  lyrics: s('<path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.2v-3.2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.6 13.2c0-2.3.8-3.5 2.4-4.1M12.6 13.2c0-2.3.8-3.5 2.4-4.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+  sliders: s('<path d="M5 3.5v17M12 3.5v17M19 3.5v17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".55"/><rect x="2.5" y="12" width="5" height="3.6" rx="1.8" fill="currentColor"/><rect x="9.5" y="6" width="5" height="3.6" rx="1.8" fill="currentColor"/><rect x="16.5" y="14.5" width="5" height="3.6" rx="1.8" fill="currentColor"/>'),
+  loop: line('M17 2.5l3 3-3 3M4 11.5v-2a4 4 0 0 1 4-4h12M7 21.5l-3-3 3-3M20 12.5v2a4 4 0 0 1-4 4H4'),
+  speed: line('M4.2 17.5a8.6 8.6 0 1 1 15.6 0M12 13.5l4.2-4.2'),
+  globe: line('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3.5 9h17M3.5 15h17M12 3c-2.4 2.5-3.5 5.5-3.5 9s1.1 6.5 3.5 9c2.4-2.5 3.5-5.5 3.5-9S14.4 5.5 12 3Z'),
+  wave: line('M3 10.5v3M7 7v10M11 4v16M15 8v8M19 6v12M21.5 11v2'),
 };
