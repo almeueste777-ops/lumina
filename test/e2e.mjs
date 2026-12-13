@@ -84,6 +84,11 @@ await step('următoarea / anterioara', async () => {
 });
 await step('pauză', async () => { await tap('#np-play'); await until('!lumina.player.playing'); await sleep(900); });
 await shot('05-np-pauza');
+await step('fundalul colorat după copertă', async () => {
+  await ev('lumina.player.jump(lumina.player.queue.findIndex(id => lumina.lib.songs.get(id).artId))');
+  await until('lumina.player.current.artId && [...document.querySelectorAll(".np-bg img.on")].some(i => i.src.startsWith("data:image/jpeg"))', 8000);
+  await sleep(1300); await shot('05b-np-coperta'); await ev('lumina.player.pause()');
+});
 await step('derulare pe bară', async () => {
   const r = await ev(`(() => { const b = document.querySelector('#np-scrub .bar').getBoundingClientRect(); return [b.x, b.y + b.height / 2, b.width]; })()`);
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r[0] + r[2] * 0.5, y: r[1], button: 'left', clickCount: 1 });
