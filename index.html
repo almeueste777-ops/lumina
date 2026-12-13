@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Lumina</title>
+<meta name="description" content="Lumina — playerul tău de muzică, cu fișierele tale, și fără internet.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lumina">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- ecranele de pornire iPhone (fără ele iOS arată alb la deschidere) -->
+<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3)" href="icons/splash-1320x2868.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" href="icons/splash-1290x2796.png">
+<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3)" href="icons/splash-1206x2622.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" href="icons/splash-1179x2556.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)" href="icons/splash-1284x2778.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="icons/splash-1170x2532.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" href="icons/splash-1125x2436.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" href="icons/splash-828x1792.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" href="icons/splash-750x1334.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div id="app">
+  <main id="stage"></main>
+
+  <div id="mini" class="hidden" role="button" aria-label="Deschide ce se redă">
+    <div class="mini-art"></div>
+    <div class="mini-text"><div class="mini-title"></div><div class="mini-artist"></div></div>
+    <button class="mini-btn" id="mini-play" aria-label="Redă/Pauză"></button>
+    <button class="mini-btn" id="mini-next" aria-label="Următoarea"></button>
+    <div class="mini-progress"><i></i></div>
+  </div>
+
+  <nav id="tabs"></nav>
+</div>
+
+<section id="np" aria-label="Se redă acum" aria-hidden="true">
+  <div class="np-bg"><img alt=""><img alt=""></div>
+  <div class="np-inner">
+    <div class="np-grab"><div class="grabber"></div></div>
+    <div class="np-stage">
+      <div class="np-art-wrap"><div class="np-art"></div></div>
+      <div class="np-queue">
+        <div class="npq-head">
+          <div class="npq-now"></div>
+        </div>
+        <div class="npq-list"></div>
+      </div>
+    </div>
+    <div class="np-meta">
+      <div class="np-text"><div class="np-title"></div><div class="np-artist"></div></div>
+      <button class="np-round" id="np-fav" aria-label="Favorite"></button>
+      <button class="np-round" id="np-more" aria-label="Mai multe"></button>
+    </div>
+    <div class="slider np-scrub" id="np-scrub">
+      <div class="bar"><div class="fill"></div></div>
+      <div class="times"><span id="np-cur">0:00</span><span id="np-rem">-0:00</span></div>
+    </div>
+    <div class="np-controls">
+      <button class="np-btn mid" id="np-prev" aria-label="Anterioara"></button>
+      <button class="np-btn big" id="np-play" aria-label="Redă/Pauză"></button>
+      <button class="np-btn mid" id="np-next" aria-label="Următoarea"></button>
+    </div>
+    <div class="np-volume" id="np-volume">
+      <span class="vi"></span>
+      <div class="slider" id="np-vol"><div class="bar"><div class="fill"></div></div></div>
+      <span class="vi"></span>
+    </div>
+    <div class="np-bottom">
+      <button class="np-tool" id="np-shuffle" aria-label="Amestecă"></button>
+      <button class="np-tool" id="np-repeat" aria-label="Repetă"></button>
+      <button class="np-tool" id="np-sleep" aria-label="Temporizator de somn"></button>
+      <button class="np-tool" id="np-queue-btn" aria-label="Urmează"></button>
+    </div>
+  </div>
+</section>
+
+<div id="overlay"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="drop"><div>Lasă aici fișierele audio</div></div>
+<audio id="au" playsinline preload="auto"></audio>
+<input type="file" id="picker" accept="audio/*,.mp3,.m4a,.m4b,.aac,.flac,.wav,.ogg,.oga,.opus,.aif,.aiff" multiple hidden>
+<input type="file" id="picker-dir" webkitdirectory multiple hidden>
+</body>
+</html>
