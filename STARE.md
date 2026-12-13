@@ -25,5 +25,11 @@
 - Pe un iPhone real: sunetul cu ecranul blocat, trecerea singură la melodia următoare cu ecranul blocat,
   controalele de pe ecranul blocat, ecranele de pornire, „Răsfoiește” din Fișiere. Nu afirm că merg până nu confirmă Otilia.
 
+## Cum se pornește
+- Folosire: linkul live; pașii pentru iPhone în README.md.
+- Local: `python -m http.server 8765` în dosar → http://127.0.0.1:8765/
+- Probe: `node test/tags.test.mjs <dosar muzică>` și `node test/e2e.mjs <url> <dosar muzică> <dosar poze>` (muzica de probă: archive.org/details/NS050 + conversii ffmpeg).
+- Publicare: crește `V` în sw.js și `VERSION` în app.js → commit → push pe main → verifică live.
+
 ## Idei pentru mai târziu
 - Versuri (.lrc lângă melodie), egalizator (Web Audio strică redarea în fundal pe iOS — de cântărit), copie de siguranță a bibliotecii.
